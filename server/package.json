@@ -1,0 +1,18 @@
+{
+  "name": "last-dot-standing-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Socket.IO multiplayer server for Last Dot Standing",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  }
+}

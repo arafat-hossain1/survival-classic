@@ -524,6 +524,18 @@ let multiplayerMode = {
     connectStartedAt: 0,
     sessionTimeoutMs: 7000
 };
+
+function getMultiplayerServerUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const queryValue = params.get('server');
+    if (queryValue) return queryValue;
+
+    if (typeof window !== 'undefined' && typeof window.MULTIPLAYER_SERVER_URL === 'string' && window.MULTIPLAYER_SERVER_URL.trim()) {
+        return window.MULTIPLAYER_SERVER_URL.trim();
+    }
+
+    return undefined;
+}
 const difficultyPresets = {
     easy: { botCount: 8 },
     normal: { botCount: 15 },
@@ -828,7 +840,10 @@ function initMultiplayer() {
     }
 
     multiplayerMode.connectStartedAt = performance.now();
-    socket = io({ transports: ['websocket', 'polling'] });
+    const serverUrl = getMultiplayerServerUrl();
+    socket = serverUrl
+        ? io(serverUrl, { transports: ['websocket', 'polling'] })
+        : io({ transports: ['websocket', 'polling'] });
     setNetStatus('🌐 Connecting...', '#ffd27a');
 
     socket.on('connect', () => {

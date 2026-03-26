@@ -87,6 +87,10 @@ const CONFIG = {
         shield: { duration: 3, cooldown: 15, cost: 8, key: 'S' },
         freeze: { duration: 1, cooldown: 12, cost: 6, key: 'F' },
         invisibility: { duration: 4, cooldown: 20, cost: 10, key: 'I' }
+    },
+    visuals: {
+        motionGridSpacing: 120,
+        shadowObstacleSpacing: 260
     }
 };
 
@@ -516,7 +520,9 @@ let multiplayerMode = {
     connected: false,
     sessionId: null,
     lastInputSentAt: 0,
-    inputSendIntervalMs: 50
+    inputSendIntervalMs: 50,
+    connectStartedAt: 0,
+    sessionTimeoutMs: 7000
 };
 const difficultyPresets = {
     easy: { botCount: 8 },
@@ -526,7 +532,8 @@ const difficultyPresets = {
 
 let gameplayOptions = {
     mode: 'single',
-    difficulty: 'normal'
+    difficulty: 'normal',
+    drawBackdrop: true
 };
 
 function getInitialPlayerCount() {
@@ -543,13 +550,38 @@ function isMultiplayerSelected() {
     return gameplayOptions.mode === 'multiplayer' || queryParamEnabled;
 }
 
+function applyResponsiveUiMode() {
+    const compactMobileMultiplayer = window.innerWidth <= 768 && isMultiplayerSelected();
+    document.body.classList.toggle('mobile-mp', compactMobileMultiplayer);
+
+    const dashBtn = document.getElementById('dashBtn');
+    const shieldBtn = document.getElementById('shieldBtn');
+    const freezeBtn = document.getElementById('freezeBtn');
+    const invisBtn = document.getElementById('invisBtn');
+
+    if (!dashBtn || !shieldBtn || !freezeBtn || !invisBtn) return;
+
+    if (compactMobileMultiplayer) {
+        dashBtn.textContent = '⚡';
+        shieldBtn.textContent = '🛡';
+        freezeBtn.textContent = '❄';
+        invisBtn.textContent = '👁';
+    } else {
+        dashBtn.textContent = 'BOOST [SPACE]';
+        shieldBtn.textContent = 'SHIELD [S]';
+        freezeBtn.textContent = 'FREEZE [F]';
+        invisBtn.textContent = 'INVISIBILITY [I]';
+    }
+}
+
 function openStartScreen() {
     const startScreen = document.getElementById('startScreen');
     const startBtn = document.getElementById('startGameBtn');
     const difficultySelect = document.getElementById('difficultySelect');
+    const drawBackdropToggle = document.getElementById('drawBackdropToggle');
     const defaultModeInput = document.querySelector('input[name="gameMode"][value="single"]');
 
-    if (!startScreen || !startBtn || !difficultySelect) {
+    if (!startScreen || !startBtn || !difficultySelect || !drawBackdropToggle) {
         init();
         return;
     }
@@ -559,11 +591,13 @@ function openStartScreen() {
         defaultModeInput.checked = true;
     }
     difficultySelect.value = gameplayOptions.difficulty;
+    drawBackdropToggle.checked = gameplayOptions.drawBackdrop;
 
     startBtn.onclick = () => {
         const selectedModeEl = document.querySelector('input[name="gameMode"]:checked');
         gameplayOptions.mode = selectedModeEl ? selectedModeEl.value : 'single';
         gameplayOptions.difficulty = difficultySelect.value || 'normal';
+        gameplayOptions.drawBackdrop = drawBackdropToggle.checked;
 
         applyGameplayOptions();
         gameState.playerCount = getInitialPlayerCount();
@@ -603,6 +637,25 @@ function getWrappedRenderPosition(viewer, target) {
         x: viewer.x + getWrappedDelta(target.x - viewer.x, CONFIG.world.width),
         y: viewer.y + getWrappedDelta(target.y - viewer.y, CONFIG.world.height)
     };
+}
+
+function updatePlayerTargetFromScreenPosition(clientX, clientY) {
+    if (!player || !player.isAlive || !canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const canvasCenterX = rect.left + rect.width / 2;
+    const canvasCenterY = rect.top + rect.height / 2;
+    const relativeX = clientX - canvasCenterX;
+    const relativeY = clientY - canvasCenterY;
+
+    player.targetX = wrapCoordinate(player.x + relativeX, CONFIG.world.width);
+    player.targetY = wrapCoordinate(player.y + relativeY, CONFIG.world.height);
+    emitPlayerInput();
+}
+
+function isInteractiveTouchTarget(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return Boolean(target.closest('#abilities, #startScreen, #gameOverScreen, button, select, input, label'));
 }
 
 function getRandomPelletType() {
@@ -674,8 +727,44 @@ function emitAbility(type) {
     socket.emit('player:ability', { type });
 }
 
+function spawnSinglePlayerBots() {
+    if (bots.length > 0) return;
+
+    for (let i = 0; i < CONFIG.bot.count; i++) {
+        const angle = (Math.PI * 2 * i) / CONFIG.bot.count;
+        const x = Math.cos(angle) * 600;
+        const y = Math.sin(angle) * 600;
+        const bot = new Dot(x, y, CONFIG.bot.startMass, '#ff6666');
+        bot.displayName = `Bot ${i + 1}`;
+        bots.push(bot);
+    }
+
+    gameState.playerCount = bots.length + 1;
+}
+
+function fallbackToSinglePlayerStatus(statusText) {
+    gameplayOptions.mode = 'single';
+    multiplayerMode.enabled = false;
+    multiplayerMode.connected = false;
+    multiplayerMode.sessionId = null;
+
+    if (socket) {
+        socket.disconnect();
+        socket = null;
+    }
+
+    spawnSinglePlayerBots();
+    setNetStatus(statusText || '🌐 Single Player', '#9fd0ff');
+}
+
 function applyMultiplayerSnapshot(snapshot) {
     if (!snapshot || !Array.isArray(snapshot.players)) return;
+
+    if (snapshot.world && typeof snapshot.world.width === 'number' && typeof snapshot.world.height === 'number') {
+        CONFIG.world.width = snapshot.world.width;
+        CONFIG.world.height = snapshot.world.height;
+        CONFIG.world.wrap = snapshot.world.wrap !== false;
+    }
 
     const me = snapshot.players.find(p => p.id === multiplayerMode.sessionId);
     if (me) {
@@ -699,8 +788,13 @@ function applyMultiplayerSnapshot(snapshot) {
             return bot;
         });
 
+    if (Array.isArray(snapshot.pellets)) {
+        pellets = snapshot.pellets.map((p) => new Pellet(p.x, p.y, p.type || 'normal'));
+    } else {
+        pellets = [];
+    }
+
     // During multiplayer snapshots, avoid desync with local-only entities.
-    pellets = [];
     obstacles = [];
     gameState.playerCount = snapshot.players.length;
 }
@@ -719,10 +813,11 @@ function initMultiplayer() {
     }
 
     if (typeof io !== 'function') {
-        setNetStatus('🌐 Offline', '#ff9a9a');
+        fallbackToSinglePlayerStatus('🌐 Offline - Single Player');
         return;
     }
 
+    multiplayerMode.connectStartedAt = performance.now();
     socket = io({ transports: ['websocket', 'polling'] });
     setNetStatus('🌐 Connecting...', '#ffd27a');
 
@@ -732,15 +827,26 @@ function initMultiplayer() {
     });
 
     socket.on('disconnect', () => {
+        const hadLiveSession = multiplayerMode.enabled;
         multiplayerMode.connected = false;
         multiplayerMode.enabled = false;
         multiplayerMode.sessionId = null;
-        setNetStatus('🌐 Offline', '#ff9a9a');
+
+        if (hadLiveSession) {
+            setNetStatus('🌐 Offline', '#ff9a9a');
+        } else {
+            fallbackToSinglePlayerStatus('🌐 Offline - Single Player');
+        }
     });
 
     socket.on('session:init', (payload) => {
         multiplayerMode.enabled = true;
         multiplayerMode.sessionId = payload && payload.id ? payload.id : null;
+        if (payload && payload.world && typeof payload.world.width === 'number' && typeof payload.world.height === 'number') {
+            CONFIG.world.width = payload.world.width;
+            CONFIG.world.height = payload.world.height;
+            CONFIG.world.wrap = payload.world.wrap !== false;
+        }
         gameState.countdownActive = false;
         gameState.isRunning = true;
         setNetStatus('🌐 Live Match', '#7dffb1');
@@ -777,6 +883,8 @@ function init() {
     shockwaveFlashEl = document.getElementById('shockwaveFlash');
     multiplayerNetStatusEl = document.getElementById('netStatus');
     leaderboardListEl = document.getElementById('leaderboardList');
+
+    applyResponsiveUiMode();
     
     // Create player
     player = new Dot(0, 0, CONFIG.player.startMass, '#00ff88', true);
@@ -810,17 +918,28 @@ function init() {
     if (!inputHandlersBound) {
         // Setup event listeners once to prevent handler stacking after restart
         document.addEventListener('mousemove', (e) => {
-            if (player && player.isAlive) {
-                const rect = canvas.getBoundingClientRect();
-                const canvasCenterX = rect.left + rect.width / 2;
-                const canvasCenterY = rect.top + rect.height / 2;
-                const relativeX = e.clientX - canvasCenterX;
-                const relativeY = e.clientY - canvasCenterY;
-                player.targetX = wrapCoordinate(player.x + relativeX, CONFIG.world.width);
-                player.targetY = wrapCoordinate(player.y + relativeY, CONFIG.world.height);
-                emitPlayerInput();
-            }
+            updatePlayerTargetFromScreenPosition(e.clientX, e.clientY);
         });
+
+        const handleTouchMove = (e) => {
+            if (isInteractiveTouchTarget(e.target)) return;
+            if (!e.touches || e.touches.length === 0) return;
+            const touch = e.touches[0];
+            e.preventDefault();
+            updatePlayerTargetFromScreenPosition(touch.clientX, touch.clientY);
+        };
+
+        const handleTouchStart = (e) => {
+            if (isInteractiveTouchTarget(e.target)) return;
+            if (!e.touches || e.touches.length === 0) return;
+            const touch = e.touches[0];
+            e.preventDefault();
+            updatePlayerTargetFromScreenPosition(touch.clientX, touch.clientY);
+        };
+
+        // Passive false lets us prevent browser gestures while controlling movement.
+        document.addEventListener('touchstart', handleTouchStart, { passive: false });
+        document.addEventListener('touchmove', handleTouchMove, { passive: false });
 
         document.addEventListener('keydown', (e) => {
             if (!player || !player.isAlive) return;
@@ -883,13 +1002,19 @@ function gameLoop(timestamp) {
 
 function update(deltaTime) {
     if (isMultiplayerSelected() && !multiplayerMode.enabled) {
-        // Wait for the server session before simulating local world state.
-        updateUI();
-        return;
+        // Wait briefly for session:init, then fail over so gameplay never hangs.
+        const waitingMs = performance.now() - multiplayerMode.connectStartedAt;
+        if (waitingMs > multiplayerMode.sessionTimeoutMs) {
+            fallbackToSinglePlayerStatus('🌐 Timeout - Single Player');
+        } else {
+            updateUI();
+            return;
+        }
     }
 
     if (multiplayerMode.enabled) {
         // In multiplayer mode, server state is authoritative.
+        gameState.elapsedTime = Math.min(gameState.elapsedTime + deltaTime, CONFIG.game.gameDuration);
         emitPlayerInput();
         updateUI();
         return;
@@ -1349,7 +1474,7 @@ function showGameOver(playerWon, mass) {
 function updateUI() {
     document.getElementById('mass').textContent = (player ? player.mass : 0).toFixed(1);
     
-    const timeRemaining = CONFIG.game.gameDuration - gameState.elapsedTime;
+    const timeRemaining = Math.max(0, CONFIG.game.gameDuration - gameState.elapsedTime);
     const minutes = Math.floor(timeRemaining / 60);
     const seconds = Math.floor(timeRemaining % 60);
     document.getElementById('time').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
@@ -1445,6 +1570,59 @@ function restartGame() {
     init();
 }
 
+function drawMovementBackdrop() {
+    const referenceX = player && player.isAlive ? player.x : 0;
+    const referenceY = player && player.isAlive ? player.y : 0;
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+
+    const gridSpacing = CONFIG.visuals.motionGridSpacing;
+    const gridOffsetX = ((-referenceX * 0.12) % gridSpacing + gridSpacing) % gridSpacing;
+    const gridOffsetY = ((-referenceY * 0.12) % gridSpacing + gridSpacing) % gridSpacing;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(88, 132, 220, 0.08)';
+    ctx.lineWidth = 1;
+
+    for (let x = gridOffsetX; x <= canvas.width; x += gridSpacing) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+    }
+
+    for (let y = gridOffsetY; y <= canvas.height; y += gridSpacing) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+
+    const shadowSpacing = CONFIG.visuals.shadowObstacleSpacing;
+    const shadowOffsetX = ((-referenceX) % shadowSpacing + shadowSpacing) % shadowSpacing;
+    const shadowOffsetY = ((-referenceY) % shadowSpacing + shadowSpacing) % shadowSpacing;
+
+    for (let x = shadowOffsetX - shadowSpacing; x <= canvas.width + shadowSpacing; x += shadowSpacing) {
+        for (let y = shadowOffsetY - shadowSpacing; y <= canvas.height + shadowSpacing; y += shadowSpacing) {
+            const worldX = referenceX + (x - centerX);
+            const worldY = referenceY + (y - centerY);
+            const wobble = Math.sin(worldX * 0.003 + worldY * 0.0021);
+            const radius = 24 + (wobble + 1) * 8;
+            const innerAlpha = 0.08 + (wobble + 1) * 0.02;
+
+            const gradient = ctx.createRadialGradient(x, y, 2, x, y, radius);
+            gradient.addColorStop(0, `rgba(6, 14, 32, ${innerAlpha.toFixed(3)})`);
+            gradient.addColorStop(1, 'rgba(6, 14, 32, 0)');
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    ctx.restore();
+}
+
 // ==================== DRAW ====================
 function draw() {
     // Clear canvas FIRST in normal coordinate space
@@ -1457,6 +1635,9 @@ function draw() {
 
     ctx.fillStyle = '#0a0e27';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (gameplayOptions.drawBackdrop) {
+        drawMovementBackdrop();
+    }
     
     // Center view on player
     ctx.save();
@@ -1690,6 +1871,8 @@ window.addEventListener('resize', () => {
         canvas.style.width = window.innerWidth + 'px';
         canvas.style.height = window.innerHeight + 'px';
     }
+
+    applyResponsiveUiMode();
 });
 
 // Start game when page loads

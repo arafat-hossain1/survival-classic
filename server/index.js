@@ -18,6 +18,13 @@ const PLAYER_DEFAULT = {
   baseSpeed: 220,
 };
 
+const PELLETS = {
+  maxCount: 240,
+  radius: 3,
+  mass: 1,
+  growthRate: 1.2,
+};
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -35,6 +42,8 @@ app.get('/health', (req, res) => {
 
 const game = {
   players: new Map(),
+  pellets: [],
+  nextPelletId: 1,
   lastTickAt: Date.now(),
 };
 
@@ -43,6 +52,29 @@ function randomSpawn() {
     x: (Math.random() - 0.5) * 1200,
     y: (Math.random() - 0.5) * 1200,
   };
+}
+
+function randomWorldPosition() {
+  return {
+    x: (Math.random() - 0.5) * WORLD.width,
+    y: (Math.random() - 0.5) * WORLD.height,
+  };
+}
+
+function createPellet() {
+  const pos = randomWorldPosition();
+  return {
+    id: game.nextPelletId++,
+    x: pos.x,
+    y: pos.y,
+    type: 'normal',
+  };
+}
+
+function maintainPelletPopulation() {
+  while (game.pellets.length < PELLETS.maxCount) {
+    game.pellets.push(createPellet());
+  }
 }
 
 function wrapCoordinate(value, size) {
@@ -92,6 +124,26 @@ function runTick() {
   for (const player of game.players.values()) {
     updatePlayer(player, dt);
   }
+
+  for (const player of game.players.values()) {
+    if (!player.alive) continue;
+
+    const playerRadius = Math.sqrt(player.mass) * 2;
+    for (let i = game.pellets.length - 1; i >= 0; i--) {
+      const pellet = game.pellets[i];
+      const dx = getWrappedDelta(player.x - pellet.x, WORLD.width);
+      const dy = getWrappedDelta(player.y - pellet.y, WORLD.height);
+      const distSq = dx * dx + dy * dy;
+      const minDistance = playerRadius + PELLETS.radius;
+
+      if (distSq <= minDistance * minDistance) {
+        player.mass += PELLETS.mass * PELLETS.growthRate;
+        game.pellets.splice(i, 1);
+      }
+    }
+  }
+
+  maintainPelletPopulation();
 }
 
 function createSnapshot() {
@@ -111,6 +163,12 @@ function createSnapshot() {
       effects: {
         boostActive: p.effects.boostUntil > Date.now(),
       },
+    })),
+    pellets: game.pellets.map((pellet) => ({
+      id: pellet.id,
+      x: pellet.x,
+      y: pellet.y,
+      type: pellet.type,
     })),
   };
 }
@@ -167,6 +225,8 @@ io.on('connection', (socket) => {
     game.players.delete(socket.id);
   });
 });
+
+maintainPelletPopulation();
 
 setInterval(runTick, Math.round(1000 / TICK_RATE));
 setInterval(() => {

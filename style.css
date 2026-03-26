@@ -14,6 +14,7 @@ body {
     background: #0a0e27;
     font-family: 'Arial', sans-serif;
     color: #fff;
+    touch-action: none;
 }
 
 /* ==================== START SCREEN ==================== */
@@ -128,6 +129,7 @@ body {
     width: 100%;
     height: 100%;
     z-index: 1;
+    touch-action: none;
 }
 
 /* ==================== HUD OVERLAY ==================== */
@@ -280,6 +282,80 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Compact mode used only for multiplayer on mobile screens */
+body.mobile-mp #stats,
+body.mobile-mp #leaderboard,
+body.mobile-mp #hazardPanel {
+    display: none !important;
+}
+
+body.mobile-mp #minimapCanvas {
+    display: block !important;
+    width: 112px;
+    height: 112px;
+    right: 10px;
+    top: auto;
+    bottom: 10px;
+    border-width: 2px;
+    opacity: 0.94;
+    z-index: 130;
+}
+
+body.mobile-mp #ui {
+    padding: 10px;
+}
+
+body.mobile-mp #topUI {
+    gap: 6px;
+}
+
+body.mobile-mp #score,
+body.mobile-mp #timer,
+body.mobile-mp #players,
+body.mobile-mp #netStatus {
+    min-width: 0;
+    padding: 7px 8px;
+    border-width: 1px;
+    border-radius: 8px;
+    font-size: 0;
+    flex: 1;
+    text-align: center;
+}
+
+body.mobile-mp #score::before,
+body.mobile-mp #timer::before,
+body.mobile-mp #players::before,
+body.mobile-mp #netStatus::before {
+    font-size: 13px;
+}
+
+body.mobile-mp #score::before { content: '📊 '; }
+body.mobile-mp #timer::before { content: '⏱️ '; }
+body.mobile-mp #players::before { content: '👥 '; }
+body.mobile-mp #netStatus::before { content: '🌐'; }
+
+body.mobile-mp #score span,
+body.mobile-mp #timer span,
+body.mobile-mp #players span {
+    font-size: 12px;
+    font-weight: 800;
+}
+
+body.mobile-mp #abilities {
+    width: 100%;
+    max-width: none;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+body.mobile-mp .ability-btn {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0;
+    font-size: 16px;
+    border-width: 1px;
 }
 
 /* ==================== HAZARD UI ==================== */

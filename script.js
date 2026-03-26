@@ -91,6 +91,18 @@ const CONFIG = {
     visuals: {
         motionGridSpacing: 120,
         shadowObstacleSpacing: 260
+    },
+    camera: {
+        // Base zoom level (1 = normal view)
+        baseZoom: 1.0,
+        // Minimum zoom (max zoom out when very large)
+        minZoom: 0.2,
+        // Maximum zoom (max zoom in when very small)
+        maxZoom: 1.5,
+        // Player dot radius multiplier for screen coverage (40% of screen)
+        targetDotScreenPercent: 0.4,
+        // Smooth zoom interpolation (0 = no smooth, 1 = instant)
+        zoomSmoothing: 0.1
     }
 };
 
@@ -108,6 +120,20 @@ let hazardState = {
     activeMessage: 'Avoid red mines or you will shrink and blast everything away.',
     highlightTime: 0,
     cooldownRemaining: 0
+};
+
+let joystickState = {
+    isActive: false,
+    x: 0,
+    y: 0,
+    radius: 60,
+    baseX: 0,
+    baseY: 0
+};
+
+let cameraState = {
+    currentZoom: 1.0,
+    targetZoom: 1.0
 };
 
 // ==================== GAME OBJECTS ====================
@@ -563,8 +589,9 @@ function isMultiplayerSelected() {
 }
 
 function applyResponsiveUiMode() {
-    const compactMobileMultiplayer = window.innerWidth <= 768 && isMultiplayerSelected();
-    document.body.classList.toggle('mobile-mp', compactMobileMultiplayer);
+    // Apply mobile UI on ANY small screen (≤768px), regardless of game mode
+    const isMobileScreen = window.innerWidth <= 768;
+    document.body.classList.toggle('mobile-mp', isMobileScreen);
 
     const dashBtn = document.getElementById('dashBtn');
     const shieldBtn = document.getElementById('shieldBtn');
@@ -573,7 +600,7 @@ function applyResponsiveUiMode() {
 
     if (!dashBtn || !shieldBtn || !freezeBtn || !invisBtn) return;
 
-    if (compactMobileMultiplayer) {
+    if (isMobileScreen) {
         dashBtn.textContent = '⚡';
         shieldBtn.textContent = '🛡';
         freezeBtn.textContent = '❄';
@@ -668,6 +695,107 @@ function updatePlayerTargetFromScreenPosition(clientX, clientY) {
 function isInteractiveTouchTarget(target) {
     if (!target || typeof target.closest !== 'function') return false;
     return Boolean(target.closest('#abilities, #startScreen, #gameOverScreen, button, select, input, label'));
+}
+
+function updateJoystickKnob(clientX, clientY) {
+    if (!joystickState.isActive) return;
+
+    const joystickBase = document.getElementById('joystickBase');
+    const joystickKnob = document.getElementById('joystickKnob');
+    
+    if (!joystickBase || !joystickKnob) return;
+
+    const rect = joystickBase.getBoundingClientRect();
+    const baseCenterX = rect.left + rect.width / 2;
+    const baseCenterY = rect.top + rect.height / 2;
+    
+    // Calculate offset from center
+    let offsetX = clientX - baseCenterX;
+    let offsetY = clientY - baseCenterY;
+    
+    // Calculate distance for constraint
+    const distance = Math.sqrt(offsetX * offsetX + offsetY * offsetY);
+    const maxDistance = joystickState.radius;
+    
+    // Constrain to circle
+    let constrainedX = offsetX;
+    let constrainedY = offsetY;
+    
+    if (distance > maxDistance) {
+        const angle = Math.atan2(offsetY, offsetX);
+        constrainedX = Math.cos(angle) * maxDistance;
+        constrainedY = Math.sin(angle) * maxDistance;
+    }
+    
+    joystickState.x = constrainedX;
+    joystickState.y = constrainedY;
+    
+    // Update knob visual position
+    joystickKnob.style.transform = `translate(calc(-50% + ${constrainedX}px), calc(-50% + ${constrainedY}px))`;
+    
+    // Update player target based on joystick position
+    if (player && player.isAlive && canvas) {
+        const strength = distance > maxDistance ? 1 : distance / maxDistance;
+        const angle = Math.atan2(constrainedY, constrainedX);
+        
+        const screenOffsetX = Math.cos(angle) * 200 * strength;
+        const screenOffsetY = Math.sin(angle) * 200 * strength;
+        
+        player.targetX = wrapCoordinate(player.x + screenOffsetX, CONFIG.world.width);
+        player.targetY = wrapCoordinate(player.y + screenOffsetY, CONFIG.world.height);
+        emitPlayerInput();
+    }
+}
+
+function resetJoystick() {
+    const joystickKnob = document.getElementById('joystickKnob');
+    if (joystickKnob) {
+        joystickKnob.style.transform = 'translate(-50%, -50%)';
+    }
+    joystickState.x = 0;
+    joystickState.y = 0;
+    joystickState.isActive = false;
+}
+
+function setupJoystickHandlers() {
+    const joystickBase = document.getElementById('joystickBase');
+    const joystickKnob = document.getElementById('joystickKnob');
+    
+    if (!joystickBase || !joystickKnob) return;
+    
+    // Prevent joystick from interfering with other interactions
+    joystickBase.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        joystickState.isActive = true;
+        updateJoystickKnob(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    
+    document.addEventListener('touchmove', (e) => {
+        if (!joystickState.isActive) return;
+        e.preventDefault();
+        updateJoystickKnob(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    
+    document.addEventListener('touchend', (e) => {
+        if (!joystickState.isActive) return;
+        resetJoystick();
+    }, { passive: false });
+    
+    // Support for mouse on desktop (for testing)
+    joystickBase.addEventListener('mousedown', (e) => {
+        joystickState.isActive = true;
+        updateJoystickKnob(e.clientX, e.clientY);
+    });
+    
+    document.addEventListener('mousemove', (e) => {
+        if (!joystickState.isActive) return;
+        updateJoystickKnob(e.clientX, e.clientY);
+    });
+    
+    document.addEventListener('mouseup', (e) => {
+        if (!joystickState.isActive) return;
+        resetJoystick();
+    });
 }
 
 function getRandomPelletType() {
@@ -999,6 +1127,14 @@ function init() {
         });
 
         inputHandlersBound = true;
+        setupJoystickHandlers();
+
+        // Add resize listener to handle mobile/desktop transitions
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            applyResponsiveUiMode();
+        });
     }
 
     const dashBtn = document.getElementById('dashBtn');
@@ -1698,8 +1834,41 @@ function drawMovementBackdrop() {
     ctx.restore();
 }
 
+// ==================== CAMERA ZOOM ====================
+function calculateOptimalZoom() {
+    if (!player || !player.isAlive) return CONFIG.camera.baseZoom;
+
+    const playerRadius = player.getRadius();
+    const screenSize = Math.min(canvas.width, canvas.height);
+    
+    // Calculate zoom so player dot takes ~40% of screen height
+    // zoom = screenSize / (playerRadius * 2 * screenPercent)
+    const targetRadius = screenSize * CONFIG.camera.targetDotScreenPercent / 2;
+    const optimalZoom = targetRadius / playerRadius;
+    
+    // Clamp zoom between min and max
+    const clampedZoom = Math.max(
+        CONFIG.camera.minZoom,
+        Math.min(CONFIG.camera.maxZoom, optimalZoom)
+    );
+    
+    return clampedZoom;
+}
+
+function updateCameraZoom() {
+    // Calculate target zoom based on current player mass
+    cameraState.targetZoom = calculateOptimalZoom();
+    
+    // Smoothly interpolate from current zoom to target zoom
+    const zoomDiff = cameraState.targetZoom - cameraState.currentZoom;
+    cameraState.currentZoom += zoomDiff * CONFIG.camera.zoomSmoothing;
+}
+
 // ==================== DRAW ====================
 function draw() {
+    // Update camera zoom before drawing
+    updateCameraZoom();
+    
     // Clear canvas FIRST in normal coordinate space
     if (ctx.resetTransform) {
         ctx.resetTransform();
@@ -1717,6 +1886,9 @@ function draw() {
     // Center view on player
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
+    
+    // Apply zoom (camera zoom out as player grows)
+    ctx.scale(cameraState.currentZoom, cameraState.currentZoom);
     
     if (player && player.isAlive) {
         ctx.translate(-player.x, -player.y);

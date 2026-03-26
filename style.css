@@ -253,12 +253,12 @@ body {
     top: 230px;
     right: 20px;
     width: 200px;
-    background: rgba(8, 10, 22, 0.82);
-    border: 2px solid rgba(255, 210, 120, 0.4);
+    background: rgba(8, 10, 22, 0.35);
+    border: 2px solid rgba(255, 210, 120, 0.35);
     border-radius: 10px;
     backdrop-filter: blur(10px);
     z-index: 99;
-    box-shadow: 0 0 18px rgba(255, 200, 120, 0.16);
+    box-shadow: 0 0 18px rgba(255, 200, 120, 0.08);
     padding: 8px 10px 10px;
 }
 
@@ -284,78 +284,158 @@ body {
     text-overflow: ellipsis;
 }
 
-/* Compact mode used only for multiplayer on mobile screens */
-body.mobile-mp #stats,
-body.mobile-mp #leaderboard,
-body.mobile-mp #hazardPanel {
-    display: none !important;
+/* ==================== MOBILE OPTIMIZED UI ==================== */
+/* Apply mobile UI on screens ≤768px width - ALL elements hidden except joystick, minimap, leaderboard */
+
+body.mobile-mp {
+    background: #0a0e27 !important;
 }
 
-body.mobile-mp #minimapCanvas {
-    display: block !important;
-    width: 112px;
-    height: 112px;
-    right: 10px;
-    top: auto;
-    bottom: 10px;
-    border-width: 2px;
-    opacity: 0.94;
-    z-index: 130;
-}
-
+/* Hide all UI elements in mobile mode */
 body.mobile-mp #ui {
-    padding: 10px;
+    display: none !important;
+    pointer-events: none !important;
 }
 
 body.mobile-mp #topUI {
-    gap: 6px;
-}
-
-body.mobile-mp #score,
-body.mobile-mp #timer,
-body.mobile-mp #players,
-body.mobile-mp #netStatus {
-    min-width: 0;
-    padding: 7px 8px;
-    border-width: 1px;
-    border-radius: 8px;
-    font-size: 0;
-    flex: 1;
-    text-align: center;
-}
-
-body.mobile-mp #score::before,
-body.mobile-mp #timer::before,
-body.mobile-mp #players::before,
-body.mobile-mp #netStatus::before {
-    font-size: 13px;
-}
-
-body.mobile-mp #score::before { content: '📊 '; }
-body.mobile-mp #timer::before { content: '⏱️ '; }
-body.mobile-mp #players::before { content: '👥 '; }
-body.mobile-mp #netStatus::before { content: '🌐'; }
-
-body.mobile-mp #score span,
-body.mobile-mp #timer span,
-body.mobile-mp #players span {
-    font-size: 12px;
-    font-weight: 800;
+    display: none !important;
 }
 
 body.mobile-mp #abilities {
-    width: 100%;
-    max-width: none;
-    gap: 6px;
-    margin-top: 10px;
+    display: none !important;
+    pointer-events: none !important;
 }
 
-body.mobile-mp .ability-btn {
-    flex: 1;
-    min-width: 0;
-    padding: 8px 0;
-    font-size: 16px;
-    border-width: 1px;
+body.mobile-mp #stats {
+    display: none !important;
+    pointer-events: none !important;
+}
+
+body.mobile-mp #hazardPanel {
+    display: none !important;
+    pointer-events: none !important;
+}
+
+/* SHOW Joystick in mobile mode */
+body.mobile-mp #joystick {
+    display: flex !important;
+    pointer-events: all !important;
+}
+
+/* Show and position minimap for mobile */
+body.mobile-mp #minimapCanvas {
+    display: block !important;
+    position: fixed !important;
+    width: 110px !important;
+    height: 110px !important;
+    right: 15px !important;
+    top: 15px !important;
+    bottom: auto !important;
+    border: 2px solid rgba(100, 200, 255, 0.6) !important;
+    border-radius: 8px !important;
+    opacity: 0.85 !important;
+    z-index: 130 !important;
+    background: rgba(0, 0, 0, 0.4) !important;
+    backdrop-filter: blur(8px) !important;
+    box-shadow: 0 0 20px rgba(100, 200, 255, 0.3) !important;
+    pointer-events: none !important;
+}
+
+/* Show and position leaderboard for mobile - TRANSPARENT - TOP LEFT */
+body.mobile-mp #leaderboard {
+    display: block !important;
+    position: fixed !important;
+    width: 130px !important;
+    height: 160px !important;
+    left: 15px !important;
+    top: 15px !important;
+    right: auto !important;
+    bottom: auto !important;
+    background: rgba(8, 10, 22, 0.1) !important;
+    border: 1px solid rgba(255, 210, 120, 0.15) !important;
+    border-radius: 8px !important;
+    backdrop-filter: blur(6px) !important;
+    z-index: 99 !important;
+    padding: 6px 6px !important;
+    overflow-y: auto !important;
+    max-height: 160px !important;
+    pointer-events: auto !important;
+    box-shadow: 0 0 8px rgba(255, 200, 120, 0.02) !important;
+}
+
+body.mobile-mp #leaderboardTitle {
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    color: rgba(255, 211, 142, 0.5) !important;
+    letter-spacing: 0.3px !important;
+    margin-bottom: 6px !important;
+    display: block !important;
+}
+
+body.mobile-mp #leaderboardList {
+    margin: 0 !important;
+    padding-left: 14px !important;
+    color: rgba(249, 242, 221, 0.45) !important;
+    font-size: 9px !important;
+    line-height: 1.3 !important;
+    list-style: decimal !important;
+}
+
+body.mobile-mp #leaderboardList li {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    font-size: 9px !important;
+}
+
+/* ==================== JOYSTICK STYLING ==================== */
+#joystick {
+    position: fixed !important;
+    bottom: 30px !important;
+    left: 30px !important;
+    z-index: 120 !important;
+    display: none !important;
+    align-items: center !important;
+    justify-content: center !important;
+    user-select: none !important;
+    touch-action: none !important;
+    pointer-events: all !important;
+}
+
+#joystickBase {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    background: radial-gradient(circle at 30% 30%, rgba(100, 180, 255, 0.35), rgba(40, 80, 180, 0.25));
+    border: 3px solid rgba(100, 180, 255, 0.6);
+    border-radius: 50%;
+    box-shadow: 
+        inset 0 0 20px rgba(0, 0, 0, 0.5),
+        0 0 30px rgba(100, 180, 255, 0.4),
+        0 0 60px rgba(100, 180, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(5px);
+}
+
+#joystickKnob {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    background: radial-gradient(circle at 35% 35%, rgba(0, 255, 200, 0.9), rgba(0, 200, 150, 0.7));
+    border: 2px solid rgba(0, 255, 200, 0.8);
+    border-radius: 50%;
+    box-shadow: 
+        0 0 15px rgba(0, 255, 200, 0.6),
+        inset 0 0 10px rgba(255, 255, 255, 0.3);
+    cursor: grab;
+    transition: transform 0.05s ease-out;
+    will-change: transform;
+}
+
+#joystickKnob:active {
+    cursor: grabbing;
 }
 
 /* ==================== HAZARD UI ==================== */

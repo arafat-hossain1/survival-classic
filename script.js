@@ -777,6 +777,11 @@ function applyMultiplayerSnapshot(snapshot) {
         player.color = me.color || player.color;
         player.displayName = 'YOU';
         player.isAlive = me.alive !== false;
+        const myEffects = me.effects || {};
+        player.abilities.boost.active = Boolean(myEffects.boostActive);
+        player.abilities.shield.active = Boolean(myEffects.shieldActive);
+        player.abilities.invisibility.active = Boolean(myEffects.invisibilityActive);
+        player.abilities.freeze.active = Boolean(myEffects.freezeActive);
     }
 
     bots = snapshot.players
@@ -785,6 +790,11 @@ function applyMultiplayerSnapshot(snapshot) {
             const bot = new Dot(p.x, p.y, p.mass, p.color || '#ff6666', false);
             bot.displayName = p.name || `P-${String(p.id).slice(0, 4)}`;
             bot.isAlive = p.alive !== false;
+            const effects = p.effects || {};
+            bot.abilities.boost.active = Boolean(effects.boostActive);
+            bot.abilities.shield.active = Boolean(effects.shieldActive);
+            bot.abilities.invisibility.active = Boolean(effects.invisibilityActive);
+            bot.abilities.freeze.active = Boolean(effects.freezeActive);
             return bot;
         });
 
@@ -948,12 +958,29 @@ function init() {
 
             if (key === ' ') {
                 e.preventDefault();
-                player.activateAbility('boost');
+                if (!multiplayerMode.enabled) {
+                    player.activateAbility('boost');
+                }
                 emitAbility('boost');
             }
-            if (key === 'S') player.activateAbility('shield');
-            if (key === 'F') player.activateAbility('freeze');
-            if (key === 'I') player.activateAbility('invisibility');
+            if (key === 'S') {
+                if (!multiplayerMode.enabled) {
+                    player.activateAbility('shield');
+                }
+                emitAbility('shield');
+            }
+            if (key === 'F') {
+                if (!multiplayerMode.enabled) {
+                    player.activateAbility('freeze');
+                }
+                emitAbility('freeze');
+            }
+            if (key === 'I') {
+                if (!multiplayerMode.enabled) {
+                    player.activateAbility('invisibility');
+                }
+                emitAbility('invisibility');
+            }
         });
 
         inputHandlersBound = true;
@@ -967,6 +994,39 @@ function init() {
                 player.activateAbility('boost');
                 emitAbility('boost');
             }
+        };
+    }
+
+    const shieldBtn = document.getElementById('shieldBtn');
+    if (shieldBtn) {
+        shieldBtn.onclick = () => {
+            if (!player || !player.isAlive) return;
+            if (!multiplayerMode.enabled) {
+                player.activateAbility('shield');
+            }
+            emitAbility('shield');
+        };
+    }
+
+    const freezeBtn = document.getElementById('freezeBtn');
+    if (freezeBtn) {
+        freezeBtn.onclick = () => {
+            if (!player || !player.isAlive) return;
+            if (!multiplayerMode.enabled) {
+                player.activateAbility('freeze');
+            }
+            emitAbility('freeze');
+        };
+    }
+
+    const invisBtn = document.getElementById('invisBtn');
+    if (invisBtn) {
+        invisBtn.onclick = () => {
+            if (!player || !player.isAlive) return;
+            if (!multiplayerMode.enabled) {
+                player.activateAbility('invisibility');
+            }
+            emitAbility('invisibility');
         };
     }
     

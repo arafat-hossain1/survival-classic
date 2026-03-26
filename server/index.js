@@ -94,6 +94,12 @@ function getWrappedDelta(delta, size) {
 }
 
 function updatePlayer(player, dt) {
+  if (player.effects.freezeUntil > Date.now()) {
+    player.vx = 0;
+    player.vy = 0;
+    return;
+  }
+
   const dx = getWrappedDelta(player.targetX - player.x, WORLD.width);
   const dy = getWrappedDelta(player.targetY - player.y, WORLD.height);
   const distance = Math.sqrt(dx * dx + dy * dy);
@@ -162,6 +168,9 @@ function createSnapshot() {
       alive: p.alive,
       effects: {
         boostActive: p.effects.boostUntil > Date.now(),
+        shieldActive: p.effects.shieldUntil > Date.now(),
+        freezeActive: p.effects.freezeUntil > Date.now(),
+        invisibilityActive: p.effects.invisibilityUntil > Date.now(),
       },
     })),
     pellets: game.pellets.map((pellet) => ({
@@ -176,6 +185,24 @@ function createSnapshot() {
 function generateColor() {
   const palette = ['#3ee87f', '#52b8ff', '#ff8b5f', '#f2d85c', '#df89ff', '#4df2df'];
   return palette[Math.floor(Math.random() * palette.length)];
+}
+
+function applyFreezePulse(sourceId) {
+  const source = game.players.get(sourceId);
+  if (!source) return;
+
+  const freezeRadius = 460;
+  const now = Date.now();
+
+  for (const player of game.players.values()) {
+    if (player.id === sourceId || !player.alive) continue;
+    const dx = getWrappedDelta(player.x - source.x, WORLD.width);
+    const dy = getWrappedDelta(player.y - source.y, WORLD.height);
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (distance <= freezeRadius) {
+      player.effects.freezeUntil = Math.max(player.effects.freezeUntil, now + 1000);
+    }
+  }
 }
 
 io.on('connection', (socket) => {
@@ -194,6 +221,9 @@ io.on('connection', (socket) => {
     alive: true,
     effects: {
       boostUntil: 0,
+      shieldUntil: 0,
+      freezeUntil: 0,
+      invisibilityUntil: 0,
     },
   };
 
@@ -218,6 +248,13 @@ io.on('connection', (socket) => {
 
     if (payload.type === 'boost') {
       me.effects.boostUntil = Date.now() + 1200;
+    } else if (payload.type === 'shield') {
+      me.effects.shieldUntil = Date.now() + 3000;
+    } else if (payload.type === 'freeze') {
+      me.effects.freezeUntil = Date.now() + 1000;
+      applyFreezePulse(socket.id);
+    } else if (payload.type === 'invisibility') {
+      me.effects.invisibilityUntil = Date.now() + 4000;
     }
   });
 
